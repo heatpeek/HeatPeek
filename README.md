@@ -9,10 +9,9 @@ A native macOS app for USB thermal cameras of the P series.
 | P3 | `0x3474` / `0x45A2` | 256 × 192 |
 | P1 | `0x3474` / `0x45C2` | 160 × 120 |
 
-The same hardware is sold under several names — the P3 is the device also
-marketed as "InfiRay P2 Pro". What identifies a camera is its VID and PID, not
-the print on the case. Model parameters live in `P3Model`; no sensor size is
-hard-coded anywhere else, so another model is one entry in `P3Model.all`.
+What decides whether a camera is supported is its VID and PID, not the print
+on the case. Model parameters live in `P3Model`; no sensor size is hard-coded
+anywhere else, so another model is one entry in `P3Model.all`.
 
 **Only the P3 has been tested against real hardware.** The P1 path is covered
 end to end with a synthetic frame (parsing, emissivity, rotation, area
