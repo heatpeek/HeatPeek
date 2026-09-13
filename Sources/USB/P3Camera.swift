@@ -62,7 +62,7 @@ struct P3DeviceInfo {
     var modelLong = ""
 }
 
-/// Low-level driver for InfiRay P3/P1 thermal cameras, speaking the
+/// Low-level driver for the Thermal Master P3 and P1 thermal cameras, speaking the
 /// vendor protocol documented in jvdillon/p3-ir-camera (P3_PROTOCOL.md)
 /// via Apple's user-space IOUSBHost framework.
 final class P3Camera {
