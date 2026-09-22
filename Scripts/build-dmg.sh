@@ -25,6 +25,9 @@ trap 'rm -rf "$STAGE"' EXIT
 command -v xcodegen >/dev/null || { echo "xcodegen is required: brew install xcodegen" >&2; exit 1; }
 xcodegen generate
 
+# The build machine's paths must not end up in the app: stripping drops the
+# debug map that names every source file, and the prefix map turns the paths
+# the compiler embeds for #file into repository-relative ones.
 xcodebuild \
     -project HeatPeek.xcodeproj \
     -scheme HeatPeek \
@@ -32,6 +35,9 @@ xcodebuild \
     -derivedDataPath "$STAGE/dd" \
     ARCHS="x86_64 arm64" \
     ONLY_ACTIVE_ARCH=NO \
+    DEPLOYMENT_POSTPROCESSING=YES \
+    STRIP_INSTALLED_PRODUCT=YES \
+    OTHER_SWIFT_FLAGS="\$(inherited) -file-prefix-map $ROOT=." \
     build
 
 APP="$STAGE/dd/Build/Products/Release/HeatPeek.app"
