@@ -66,3 +66,14 @@ targets:
         STRING_CATALOG_GENERATE_SYMBOLS: YES
         SWIFT_EMIT_LOC_STRINGS: YES
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+schemes:
+  # Shared, so the DMG script can build from a freshly generated project
+  # without Xcode having opened it first.
+  HeatPeek:
+    build:
+      targets:
+        HeatPeek: all
+    run:
+      config: Debug
+    archive:
+      config: Release
