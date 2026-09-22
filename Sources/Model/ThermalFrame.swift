@@ -160,8 +160,22 @@ struct ThermalFrame {
 
     /// Parses a raw USB frame buffer (markers included) into a ThermalFrame.
     static func parse(buffer: [UInt8], model: P3Model) -> ThermalFrame {
-        let w = model.sensorWidth
-        let h = model.sensorHeight
+        buffer.withUnsafeBufferPointer { buf in
+            // Skip the 12-byte start marker; two metadata rows separate the
+            // picture from the temperatures.
+            parse(base: buf.baseAddress! + 12,
+                  width: model.sensorWidth, height: model.sensorHeight,
+                  bytesPerRow: model.sensorWidth * 2,
+                  thermalFirstRow: model.sensorHeight + 2)
+        }
+    }
+
+    /// Parses a frame laid out as the cameras send it: the picture on top as
+    /// 16-bit pairs whose first byte is the brightness, the temperatures below
+    /// as 16-bit little-endian words in 1/64 K. Rows may carry padding, which
+    /// is why they are walked by `bytesPerRow` rather than by the width.
+    static func parse(base: UnsafePointer<UInt8>, width w: Int, height h: Int,
+                      bytesPerRow: Int, thermalFirstRow: Int) -> ThermalFrame {
         let pixelCount = w * h
 
         var ir = [UInt8](repeating: 0, count: pixelCount)
@@ -173,34 +187,37 @@ struct ThermalFrame {
         var maxIdx = 0
         var sum: UInt64 = 0
 
-        buffer.withUnsafeBufferPointer { buf in
-            let base = buf.baseAddress! + 12 // skip start marker
-
-            // Plain `while` loops on purpose: a `for i in 0..<n` goes through
-            // generic collection witnesses in an unoptimised build, which costs
-            // more than the pixel work itself.
-            ir.withUnsafeMutableBufferPointer { dst in
-                var i = 0
-                while i < pixelCount {
-                    dst[i] = base[i * 2]
-                    i += 1
+        // Plain `while` loops on purpose: a `for i in 0..<n` goes through
+        // generic collection witnesses in an unoptimised build, which costs
+        // more than the pixel work itself.
+        ir.withUnsafeMutableBufferPointer { dst in
+            var y = 0
+            while y < h {
+                let row = base + y * bytesPerRow
+                var x = 0
+                while x < w {
+                    dst[y * w + x] = row[x * 2]
+                    x += 1
                 }
+                y += 1
             }
+        }
 
-            // Rows (h+2)..<(2h+2): 16-bit LE temperature raw values.
-            let thermalOffset = (h + 2) * w * 2
-            temps.withUnsafeMutableBufferPointer { dst in
-                var i = 0
-                while i < pixelCount {
-                    let lo = UInt16(base[thermalOffset + i * 2])
-                    let hi = UInt16(base[thermalOffset + i * 2 + 1])
-                    let raw = lo | (hi << 8)
+        temps.withUnsafeMutableBufferPointer { dst in
+            var y = 0
+            while y < h {
+                let row = base + (thermalFirstRow + y) * bytesPerRow
+                var x = 0
+                while x < w {
+                    let raw = UInt16(row[x * 2]) | (UInt16(row[x * 2 + 1]) << 8)
+                    let i = y * w + x
                     dst[i] = raw
                     sum += UInt64(raw)
                     if raw < minRaw { minRaw = raw; minIdx = i }
                     if raw > maxRaw { maxRaw = raw; maxIdx = i }
-                    i += 1
+                    x += 1
                 }
+                y += 1
             }
         }
 

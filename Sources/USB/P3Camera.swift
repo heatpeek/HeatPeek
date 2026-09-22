@@ -102,9 +102,10 @@ final class P3Camera {
 
     // MARK: - Discovery / open
 
-    /// Finds the first attached P3/P1 camera and claims its interfaces.
-    static func open() throws -> P3Camera {
-        for model in P3Model.all {
+    /// Finds an attached P3/P1 camera — the given model, or the first one
+    /// present — and claims its interfaces.
+    static func open(model only: P3Model? = nil) throws -> P3Camera {
+        for model in only.map({ [$0] }) ?? P3Model.all {
             guard let deviceService = findDeviceService(vendorID: model.vendorID, productID: model.productID) else {
                 continue
             }
@@ -155,7 +156,9 @@ final class P3Camera {
         throw P3CameraError.deviceNotFound
     }
 
-    private static func findDeviceService(vendorID: Int, productID: Int) -> io_service_t? {
+    /// The registry entry of an attached USB device, which the caller must
+    /// release. Looking it up claims nothing and needs no permission.
+    static func findDeviceService(vendorID: Int, productID: Int) -> io_service_t? {
         guard let matching = IOServiceMatching("IOUSBHostDevice") as NSMutableDictionary? else { return nil }
         matching["idVendor"] = vendorID
         matching["idProduct"] = productID

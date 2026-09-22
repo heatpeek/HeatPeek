@@ -57,7 +57,9 @@ else
     SIGN_ARGS=(--force --sign - --timestamp=none)
 fi
 codesign "${SIGN_ARGS[@]}" "$APP/Contents/Frameworks/Syphon.framework"
-codesign "${SIGN_ARGS[@]}" "$APP"
+# Re-signing replaces the entitlements, so they are passed again: without the
+# camera entitlement the hardened runtime refuses cameras on the video path.
+codesign "${SIGN_ARGS[@]}" --entitlements Sources/HeatPeek.entitlements "$APP"
 codesign --verify --deep --strict "$APP"
 
 notarise() {  # notarise() <file>

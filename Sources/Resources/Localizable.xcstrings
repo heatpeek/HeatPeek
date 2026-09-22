@@ -501,6 +501,16 @@
         }
       }
     },
+    "HeatPeek may not use the camera. Allow it in System Settings under Privacy & Security › Camera.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HeatPeek darf die Kamera nicht verwenden. Erlaube es in den Systemeinstellungen unter Datenschutz & Sicherheit › Kamera."
+          }
+        }
+      }
+    },
     "Hide this curve": {
       "localizations": {
         "de": {
@@ -751,6 +761,16 @@
         }
       }
     },
+    "No supported thermal camera found. Is the camera connected via USB?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine unterstützte Wärmebildkamera gefunden. Ist die Kamera per USB angeschlossen?"
+          }
+        }
+      }
+    },
     "Not connected": {
       "localizations": {
         "de": {
@@ -767,6 +787,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nichts geöffnet"
+          }
+        }
+      }
+    },
+    "Open Privacy Settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenschutz öffnen"
           }
         }
       }
@@ -1241,6 +1271,16 @@
         }
       }
     },
+    "Switch camera": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kamera wechseln"
+          }
+        }
+      }
+    },
     "Switch camera off — stops the stream and the shutter clicking": {
       "localizations": {
         "de": {
@@ -1291,12 +1331,62 @@
         }
       }
     },
+    "The camera could not be set up: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kamera ließ sich nicht einrichten: %@"
+          }
+        }
+      }
+    },
+    "The camera does not offer the picture that carries the temperature data.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kamera bietet das Bild mit den Temperaturdaten nicht an."
+          }
+        }
+      }
+    },
+    "The camera is attached, but macOS does not offer it as a video device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kamera ist angeschlossen, aber macOS bietet sie nicht als Videogerät an."
+          }
+        }
+      }
+    },
     "The camera runs its shutter calibration first; that click is normal and takes about three seconds.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Die Kamera kalibriert zuerst ihren Shutter – das Klacken ist normal und dauert etwa drei Sekunden."
+          }
+        }
+      }
+    },
+    "The camera stopped sending pictures.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kamera sendet keine Bilder mehr."
+          }
+        }
+      }
+    },
+    "The camera was disconnected.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kamera wurde getrennt."
           }
         }
       }
@@ -1327,6 +1417,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Stream ist gestoppt und das USB-Gerät zurückgesetzt – die Kamera klackert nicht mehr."
+          }
+        }
+      }
+    },
+    "The stream is stopped.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Stream ist gestoppt."
           }
         }
       }
@@ -1715,6 +1815,26 @@
         }
       }
     },
+    "macOS delivers %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS liefert %@"
+          }
+        }
+      }
+    },
+    "no video output could be added": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "es ließ sich kein Videoausgang anlegen"
+          }
+        }
+      }
+    },
     "now": {
       "localizations": {
         "de": {
@@ -1765,6 +1885,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "values"
+          }
+        }
+      }
+    },
+    "the device was refused as input": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "das Gerät wurde als Eingang abgelehnt"
           }
         }
       }

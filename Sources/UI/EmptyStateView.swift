@@ -62,7 +62,10 @@ struct EmptyStateView: View {
 
     private var hint: String {
         if controller.userWantsOff {
-            return String(localized: "The stream is stopped and the USB device has been reset, so the camera no longer clicks.")
+            // Only a P3 is reset on the way out; any other camera is merely stopped.
+            return controller.capabilities.resetsOnPowerOff
+                ? String(localized: "The stream is stopped and the USB device has been reset, so the camera no longer clicks.")
+                : String(localized: "The stream is stopped.")
         }
         switch controller.state {
         case .connecting, .streaming:
@@ -79,7 +82,15 @@ struct EmptyStateView: View {
         if controller.userWantsOff {
             PrimaryButton(title: "Switch camera on") { controller.powerToggle() }
         } else if case .error = controller.state {
-            PrimaryButton(title: "Try again") { controller.connect() }
+            HStack(spacing: 10) {
+                if controller.cameraAccessDenied {
+                    PrimaryButton(title: "Open Privacy Settings") {
+                        NSWorkspace.shared.open(URL(string:
+                            "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")!)
+                    }
+                }
+                PrimaryButton(title: "Try again") { controller.connect() }
+            }
         } else if controller.state == .disconnected {
             PrimaryButton(title: "Connect") { controller.connect() }
         } else if controller.state == .connecting || controller.state == .streaming {
@@ -90,11 +101,11 @@ struct EmptyStateView: View {
     private var deviceTable: some View {
         VStack(spacing: 0) {
             header(String(localized: "MODEL"), "VID / PID", String(localized: "RESOLUTION"))
-            ForEach(P3Model.all, id: \.productID) { model in
+            ForEach(SupportedModel.all, id: \.self) { model in
                 Rectangle().fill(Theme.hairline).frame(height: 1)
                 row(model.name,
                     String(format: "0x%04X / 0x%04X", model.vendorID, model.productID),
-                    "\(model.sensorWidth) \u{00D7} \(model.sensorHeight)")
+                    "\(model.width) \u{00D7} \(model.height)")
             }
         }
         .frame(width: 340)

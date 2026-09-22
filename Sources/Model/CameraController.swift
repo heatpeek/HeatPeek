@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Observation
+import AVFoundation
 
 /// Minimal thread-safe boolean, shared between the UI and the capture thread.
 final class AtomicFlag: @unchecked Sendable {
@@ -173,6 +174,16 @@ final class CameraController {
     private(set) var image: CGImage?
     private(set) var deviceInfo: P3DeviceInfo?
     private(set) var modelName: String = ""
+    /// What the connected camera understands; the controls follow it.
+    private(set) var capabilities = CameraCapabilities()
+    /// Cameras plugged in right now.
+    private(set) var attachedCameras: [AttachedCamera] = []
+    /// The camera the stream comes from, or last came from.
+    private(set) var activeCamera: AttachedCamera?
+    /// The last attempt failed because macOS refused camera access.
+    private(set) var cameraAccessDenied = false
+    /// The camera picked last; taken whenever it is attached.
+    private var preferredCameraID = UserDefaults.standard.string(forKey: "cameraID")
     private(set) var fps: Double = 0
 
     var palette: Palette = .plasma {
@@ -185,13 +196,14 @@ final class CameraController {
     var highGain: Bool = true {
         didSet {
             setGain(high: highGain)
-            emissivity.floorC = Self.measuringFloorC(highGain: highGain)
+            emissivity.floorC = measuringFloorC
         }
     }
 
-    /// Lower end of the camera's measuring range for the selected gain.
-    private static func measuringFloorC(highGain: Bool) -> Double {
-        highGain ? -20 : 0
+    /// Lower end of the connected camera's measuring range. A camera without
+    /// a range switch stays in its default range, which starts at −20 °C.
+    private var measuringFloorC: Double {
+        capabilities.gainSwitch && !highGain ? 0 : -20
     }
     var frozen: Bool = false
 
@@ -375,7 +387,7 @@ final class CameraController {
 
     /// Last frame as delivered by the sensor, before rotation/mirroring.
     private var rawFrame: ThermalFrame?
-    private var camera: P3Camera?
+    private var source: ThermalSource?
     private var captureThread: Thread?
     private var retryTimer: Timer?
 
@@ -387,7 +399,7 @@ final class CameraController {
     /// Guards against queueing frames faster than the UI consumes them.
     private let deliveryInFlight = AtomicFlag()
     private let statsRenderInFlight = AtomicFlag()
-    /// True once a stream has run, i.e. the camera is in acquire mode.
+    /// True once a P3 has streamed: it stays in acquire mode until reset.
     private var everStreamed = false
 
     private var fpsWindowStart = Date()
@@ -423,7 +435,7 @@ final class CameraController {
         emissivity = Emissivity(
             value: defaults.object(forKey: "emissivity") as? Double ?? 1.0,
             reflectedC: defaults.object(forKey: "reflectedC") as? Double ?? 20.0,
-            floorC: Self.measuringFloorC(highGain: highGain))
+            floorC: measuringFloorC)
         emissivityTable.update(emissivity)
         if let raw = defaults.string(forKey: "scaleMode"), let m = ScaleMode(rawValue: raw) {
             scaleMode = m
@@ -449,60 +461,106 @@ final class CameraController {
     // MARK: - Connection
 
     func startAutoConnect() {
-        // Connecting with nothing attached would surface a USB error where the
+        refreshAttached()
+        // Connecting with nothing attached would surface an error where the
         // honest answer is simply that no camera is plugged in yet.
-        if P3Camera.isDevicePresent() { connect() } else { state = .disconnected }
+        if attachedCameras.isEmpty { state = .disconnected } else { connect() }
         retryTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, !self.userWantsOff else { return }
-                if case .streaming = self.state { return }
-                if case .connecting = self.state { return }
-                if P3Camera.isDevicePresent() { self.connect() }
+            Task { @MainActor in self?.autoConnectTick() }
+        }
+        // Cameras on the video path announce themselves, so they need not
+        // wait for the next tick.
+        for name in [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.autoConnectTick() }
             }
         }
     }
 
-    /// Power button: stop the stream and reset the USB device so the camera
-    /// leaves acquire mode (that is what actually stops the shutter clicking),
-    /// or reconnect.
+    private func autoConnectTick() {
+        refreshAttached()
+        guard !userWantsOff else { return }
+        if case .streaming = state { return }
+        if case .connecting = state { return }
+        // Retrying would only flash the same refusal every few seconds.
+        if cameraAccessDenied { return }
+        if !attachedCameras.isEmpty { connect() }
+    }
+
+    private func refreshAttached() {
+        let now = CameraCatalog.attached()
+        if now != attachedCameras { attachedCameras = now }
+    }
+
+    /// The camera picked last when it is attached, otherwise the first one.
+    private var targetCamera: AttachedCamera? {
+        attachedCameras.first { $0.id == preferredCameraID } ?? attachedCameras.first
+    }
+
+    /// Moves the stream to another attached camera and remembers the choice.
+    func chooseCamera(_ camera: AttachedCamera) {
+        preferredCameraID = camera.id
+        UserDefaults.standard.set(camera.id, forKey: "cameraID")
+        guard camera != activeCamera, !userWantsOff else { return }
+        // Leaving a P3 resets it, as switching it off does, so it stops clicking.
+        disconnect(resetDevice: capabilities.resetsOnPowerOff)
+        Task { @MainActor in
+            let deadline = Date().addingTimeInterval(5)
+            while !captureFinishedFlag.isSet && Date() < deadline {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            connect()
+        }
+    }
+
+    /// Power button: stop the stream — and for a P3 reset the USB device so
+    /// the camera leaves acquire mode, which is what actually stops the
+    /// shutter clicking — or reconnect.
     func powerToggle() {
         if userWantsOff {
             userWantsOff = false
             connect()
         } else {
             userWantsOff = true
-            disconnect(resetDevice: true)
+            disconnect(resetDevice: capabilities.resetsOnPowerOff)
         }
     }
 
     func connect() {
         guard state != .connecting, captureFinishedFlag.isSet else { return }
+        refreshAttached()
+        guard let target = targetCamera else {
+            state = .error(String(localized: "No supported thermal camera found. Is the camera connected via USB?"))
+            return
+        }
         state = .connecting
+        cameraAccessDenied = false
+        activeCamera = target
         stopFlag.set(false)
         resetOnStopFlag.set(false)
         captureFinishedFlag.set(false)
 
         let thread = Thread { [weak self] in
-            self?.captureLoop()
+            self?.captureLoop(target)
         }
-        thread.name = "P3 Capture"
+        thread.name = "Capture"
         thread.qualityOfService = .userInteractive
         captureThread = thread
         thread.start()
     }
 
-    /// Signals the capture thread to tear down. USB teardown (and the optional
-    /// device reset) runs on the capture thread, never here.
+    /// Signals the capture thread to tear down. Device teardown (and the
+    /// optional reset) runs on the capture thread, never here.
     func disconnect(resetDevice: Bool = false) {
         resetOnStopFlag.set(resetDevice)
         stopFlag.set(true)
-        camera = nil
+        source = nil
         state = .disconnected
     }
 
     /// Blocking shutdown for app termination: stop the stream, wait for the
-    /// capture thread to release the USB interfaces, then reset the device so
-    /// the camera stops clicking after the app is gone.
+    /// capture thread to release the camera, then reset a P3 so it stops
+    /// clicking after the app is gone.
     func shutdownSynchronously() {
         let wasRunning = !captureFinishedFlag.isSet
         if wasRunning {
@@ -537,7 +595,7 @@ final class CameraController {
     }
 
     /// Runs queued commands on the capture thread, between frame reads.
-    private nonisolated func applyPendingCommands(to cam: P3Camera) {
+    private nonisolated func applyPendingCommands(to cam: ThermalSource) {
         for command in commandQueue.drain() {
             switch command {
             case .shutter: try? cam.triggerShutter()
@@ -548,19 +606,21 @@ final class CameraController {
 
     // MARK: - Capture loop (runs on capture thread)
 
-    private nonisolated func captureLoop() {
-        var openedCamera: P3Camera?
+    private nonisolated func captureLoop(_ target: AttachedCamera) {
+        var opened: ThermalSource?
         do {
-            let cam = try P3Camera.open()
-            openedCamera = cam
-            try cam.readDeviceInfo()
-            try cam.startStreaming()
+            let cam = try CameraCatalog.open(target)
+            opened = cam
+            try cam.start()
+            let info = (cam as? P3Source)?.camera.info
 
             Task { @MainActor in
-                self.camera = cam
-                self.deviceInfo = cam.info
-                self.modelName = cam.model.name
-                self.everStreamed = true
+                self.source = cam
+                self.deviceInfo = info
+                self.modelName = target.name
+                self.capabilities = cam.capabilities
+                self.emissivity.floorC = self.measuringFloorC
+                if cam.capabilities.resetsOnPowerOff { self.everStreamed = true }
                 self.state = .streaming
                 self.fpsWindowStart = Date()
                 self.fpsFrameCount = 0
@@ -568,7 +628,6 @@ final class CameraController {
 
             _ = commandQueue.drain() // discard anything queued while disconnected
 
-            var buffer = [UInt8](repeating: 0, count: cam.model.frameReadSize)
             // All per-pixel work happens here, on the capture thread. Doing it
             // on the main actor saturated it and froze the UI.
             let localTable = EmissivityTable()
@@ -581,9 +640,7 @@ final class CameraController {
                 // 180 MB per minute, which a long recording would not survive.
                 try autoreleasepool {
                     applyPendingCommands(to: cam)
-                    guard try cam.readFrame(into: &buffer) else { return }
-                    let parsed = ThermalFrame.parse(buffer: buffer, model: cam.model)
-
+                    guard let parsed = try cam.nextFrame() else { return }
                     let config = renderConfig.current
                     localTable.update(config.emissivity)
                     let corrected = correctedFrame(parsed, table: localTable)
@@ -612,17 +669,20 @@ final class CameraController {
                 }
             }
         } catch {
+            var denied = false
+            if case UVCCameraError.accessDenied = error { denied = true }
             Task { @MainActor in
                 guard !self.stopFlag.isSet else { return } // deliberate disconnect
-                self.camera = nil
+                self.source = nil
+                self.cameraAccessDenied = denied
                 self.state = .error(error.localizedDescription)
             }
         }
 
-        // Teardown always happens here, on the thread that owns the USB I/O.
-        openedCamera?.close()
-        openedCamera = nil
-        if resetOnStopFlag.isSet {
+        // Teardown always happens here, on the thread that owns the device.
+        opened?.close()
+        opened = nil
+        if resetOnStopFlag.isSet, case .vendorUSB = target.link {
             try? P3Camera.resetAttachedDevice()
         }
         captureFinishedFlag.set(true)

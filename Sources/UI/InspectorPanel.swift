@@ -219,11 +219,19 @@ struct InspectorPanel: View {
                       options: TemperatureHistory.Window.allCases.map { ($0, $0.label) })
         }
 
-        group("Camera") {
-            Segmented(selection: $controller.highGain,
-                      options: [(true, gainRange(-20, 150)), (false, gainRange(0, 550))])
-            GhostButton(title: "Calibrate shutter", icon: .aperture) {
-                controller.triggerShutter()
+        // Only what the connected camera understands; a camera on the video
+        // path runs its shutter by itself and stays in its default range.
+        if controller.capabilities.gainSwitch || controller.capabilities.shutter {
+            group("Camera") {
+                if controller.capabilities.gainSwitch {
+                    Segmented(selection: $controller.highGain,
+                              options: [(true, gainRange(-20, 150)), (false, gainRange(0, 550))])
+                }
+                if controller.capabilities.shutter {
+                    GhostButton(title: "Calibrate shutter", icon: .aperture) {
+                        controller.triggerShutter()
+                    }
+                }
             }
         }
     }

@@ -26,6 +26,9 @@ targets:
         buildPhase: resources
     dependencies:
       - sdk: IOUSBHost.framework
+      - sdk: AVFoundation.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreVideo.framework
       - sdk: Metal.framework
       - framework: Frameworks/Syphon.framework
         embed: true
@@ -44,11 +47,20 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSSupportsAutomaticTermination: false
         NSSupportsSuddenTermination: false
+        # Asked only when a camera on the video path is connected; the P3 and
+        # P1 speak over IOUSBHost and need no camera access.
+        NSCameraUsageDescription: "HeatPeek reads the picture and temperatures of thermal cameras that macOS presents as a video device. Nothing leaves your Mac."
+    entitlements:
+      path: Sources/HeatPeek.entitlements
+      properties:
+        # Under the hardened runtime of the distributed build, camera access
+        # is refused without it.
+        com.apple.security.device.camera: true
     settings:
       base:
         PRODUCT_NAME: HeatPeek
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.1"
+        CURRENT_PROJECT_VERSION: "2"
         # Built for both architectures so the DMG runs on Intel Macs too.
         ARCHS: "$(ARCHS_STANDARD)"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

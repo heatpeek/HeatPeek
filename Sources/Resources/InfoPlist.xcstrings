@@ -1,0 +1,24 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSCameraUsageDescription": {
+      "comment": "Privacy - Camera Usage Description",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HeatPeek liest Bild und Temperaturen von Wärmebildkameras, die macOS als Videogerät einbindet. Nichts davon verlässt deinen Mac."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HeatPeek reads the picture and temperatures of thermal cameras that macOS presents as a video device. Nothing leaves your Mac."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

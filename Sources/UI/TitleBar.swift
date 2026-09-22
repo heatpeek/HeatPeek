@@ -15,11 +15,7 @@ struct TitleBar: View {
                 .tracking(1.6)
                 .foregroundStyle(Theme.text)
 
-            if !controller.modelName.isEmpty {
-                Text(verbatim: "\(controller.modelName) · \(controller.sensorDescription)")
-                    .font(.hpMono(10))
-                    .foregroundStyle(Theme.label)
-            }
+            cameraName
 
             stateChip
 
@@ -48,6 +44,42 @@ struct TitleBar: View {
     }
 
     // MARK: - Pieces
+
+    /// The model on screen. With a second camera plugged in it becomes the
+    /// place to switch; with one there is nothing to choose.
+    @ViewBuilder
+    private var cameraName: some View {
+        if controller.attachedCameras.count > 1 {
+            Menu {
+                ForEach(controller.attachedCameras) { camera in
+                    Toggle(camera.name, isOn: Binding(
+                        get: { controller.activeCamera == camera },
+                        set: { if $0 { controller.chooseCamera(camera) } }))
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    cameraLabel
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 7, weight: .semibold))
+                        .foregroundStyle(Theme.label)
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Switch camera")
+        } else if !controller.modelName.isEmpty {
+            cameraLabel
+        }
+    }
+
+    private var cameraLabel: some View {
+        let name = controller.modelName.isEmpty ? (controller.activeCamera?.name ?? "") : controller.modelName
+        let size = controller.sensorDescription
+        return Text(verbatim: size.isEmpty ? name : "\(name) · \(size)")
+            .font(.hpMono(10))
+            .foregroundStyle(Theme.label)
+    }
 
     private var stateChip: some View {
         HStack(spacing: 7) {

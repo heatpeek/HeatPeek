@@ -29,6 +29,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
+	<key>NSCameraUsageDescription</key>
+	<string>HeatPeek reads the picture and temperatures of thermal cameras that macOS presents as a video device. Nothing leaves your Mac.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Michael Nett · MIT licensed</string>
 	<key>NSSupportsAutomaticTermination</key>
