@@ -8,7 +8,7 @@ A native macOS app for USB thermal cameras.
 |-------|---------------|------------|-----------|
 | Thermal Master P3 | `0x3474` / `0x45A2` | 256 × 192 | vendor protocol |
 | Thermal Master P1 | `0x3474` / `0x45C2` | 160 × 120 | vendor protocol |
-| InfiRay P2 Pro | `0x0BDA` / `0x5830` | 256 × 192 | UVC |
+| Thermal Master P2 Pro | `0x0BDA` / `0x5830` | 256 × 192 | UVC |
 
 What decides whether a camera is supported is its VID and PID, not the print
 on the case. Model parameters live in `P3Model` and `UVCModel`; no sensor size
