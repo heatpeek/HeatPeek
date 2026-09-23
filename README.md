@@ -1,32 +1,55 @@
 # HeatPeek
 
-A native macOS app for USB thermal cameras of the P series.
+A native macOS app for USB thermal cameras.
 
 <img src="Docs/screenshot.jpg" alt="HeatPeek showing a laptop in thermal: named measurements on the USB-A port and the headphone jack, the inspector open on the right" width="900">
 
-| Model | USB VID / PID | Resolution |
-|-------|---------------|------------|
-| P3 | `0x3474` / `0x45A2` | 256 × 192 |
-| P1 | `0x3474` / `0x45C2` | 160 × 120 |
+| Model | USB VID / PID | Resolution | Read over |
+|-------|---------------|------------|-----------|
+| Thermal Master P3 | `0x3474` / `0x45A2` | 256 × 192 | vendor protocol |
+| Thermal Master P1 | `0x3474` / `0x45C2` | 160 × 120 | vendor protocol |
+| InfiRay P2 Pro | `0x0BDA` / `0x5830` | 256 × 192 | UVC |
 
 What decides whether a camera is supported is its VID and PID, not the print
-on the case. Model parameters live in `P3Model`; no sensor size is hard-coded
-anywhere else, so another model is one entry in `P3Model.all`.
+on the case. Model parameters live in `P3Model` and `UVCModel`; no sensor size
+is hard-coded anywhere else, so another model is one entry in either list.
 
-**Only the P3 has been tested against real hardware.** The P1 path is covered
-end to end with a synthetic frame (parsing, emissivity, rotation, area
-statistics, every scale mode, overlay), but not with a device.
+**The P3 and the P2 Pro have been tested against real hardware.** The P1 path
+is covered end to end with a synthetic frame (parsing, emissivity, rotation,
+area statistics, every scale mode, overlay), but not with a device.
 
-The camera is driven straight from user space through Apple's **IOUSBHost**
-framework — no kernel extension, no libusb, no driver to install. The vendor
-USB protocol comes from the reverse-engineering project
+## Two ways in, one frame
+
+Whatever the transport, a camera hands over the same thing: a stacked frame
+with an 8-bit picture on top and 16-bit temperatures in 1/64 K below.
+Everything above that — palettes, measurements, emissivity, recording, Syphon
+— never learns which camera it came from.
+
+**P3 and P1** are driven straight from user space through Apple's
+**IOUSBHost** framework — no kernel extension, no libusb, no driver to
+install. The vendor USB protocol comes from the reverse-engineering project
 [jvdillon/p3-ir-camera](https://github.com/jvdillon/p3-ir-camera)
 (see `P3_PROTOCOL.md` there).
+
+**The P2 Pro** is a UVC camera: macOS presents it as a video device and
+hands the radiometric data through untouched — but only when the output asks
+for the camera's own pixel format *and* its full 256 × 384 size. Left to
+itself the session picks the picture-only format or converts the pixels, and
+macOS refuses the input-priority preset that would prevent that. Two
+consequences for this camera:
+
+- macOS asks for camera access the first time it connects. Owners of a P3 or
+  P1 are never asked.
+- Its measuring range stays where the camera starts, −20 … 120 °C, and its
+  shutter runs on the camera's own schedule. Range switching and the manual
+  shutter need vendor commands that the video path does not carry, so the
+  app hides both controls for this camera.
 
 ## Requirements
 
 - macOS 14 or later, Apple silicon or Intel
-- A supported camera on USB-C
+- A supported camera on USB-C (a UVC camera also needs camera access, which
+  macOS asks for on first connection)
 
 Building additionally needs Xcode 15+ and
 [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
@@ -135,8 +158,8 @@ marker; a curve starts where the measurement was placed.
 
 <img src="Docs/measurements.png" alt="The measurements window with one curve per measurement" width="760">
 
-**Power.** Switching the camera off stops the stream and resets the USB device,
-which is what stops the shutter clicking (see below).
+**Power.** Switching the camera off stops the stream, and for a P3 or P1 also
+resets the USB device, which is what stops the shutter clicking (see below).
 
 ### Keyboard shortcuts
 
@@ -179,6 +202,9 @@ set under *Output › CSV number format*. Both kinds read back into the app with
 ⇧⌘O, which tells them apart by their header.
 
 ## Switching the camera off, and the shutter clicking
+
+This is about the P3 and P1; a UVC camera is simply released when the stream
+stops.
 
 The camera stays in acquire mode permanently and fires its shutter roughly
 every 90 seconds — an audible click — even when streaming has stopped and no
@@ -241,6 +267,7 @@ Sources/
                          history, overlay and stats renderers, recorders,
                          Syphon and MJPEG publishers
   UI/                    SwiftUI views, icon set, theme
+  Camera/                The common camera interface and the UVC transport
   USB/                   IOUSBHost transport and the vendor protocol
   Resources/             String catalog, bundled fonts, app icon
 Scripts/                 DMG and Syphon build scripts
